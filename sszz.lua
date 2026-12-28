@@ -1008,71 +1008,106 @@ makeDraggable(bubble, bubble, function()
 end)
 
 -- =====================
--- CONTEÚDO DAS ABAS (edite aqui)
+-- CONTEÚDO DAS ABAS (apenas visual)
 -- Ícones: "grid", "eye", "box", "gear"
 -- =====================
-local principal = createTab("Principal", "grid", "Controles gerais.")
-addToggle(principal, "Opção Principal A", false, function(on) end)
-addToggle(principal, "Opção Principal B", false, function(on) end)
-addDropdown(principal, "Perfil", { "Padrão", "Leve", "Completo" }, "Padrão", function(option) end)
-addDropdown(principal, "Estilo", { "Clássico", "Suave", "Vivo" }, "Clássico", function(option) end)
-addSlider(principal, "Intensidade", 0, 100, 50, 1, "%", function(v) end)
-addSlider(principal, "Duração", 0, 10, 2.5, 0.5, "s", function(v) end)
-addSlider(principal, "Volume", 0, 1, 0, 0.05, "", function(v) end)
 
-local visual = createTab("Visual", "eye", "Aparência da interface.")
-addToggle(visual, "Modo Compacto", false, function(on)
+local aimbot = createTab("Aimbot", "grid", "Em manutenção.")
+addButton(aimbot, "Temporariamente indisponível", THEME.muted, function() end)
+
+local trig = createTab("Trigger", "grid", "Controles de disparo.")
+addToggle(trig, "Ativar Triggerbot", false, function(on) end)
+addSlider(trig, "Delay antes do tiro", 0, 0.5, 0.05, 0.01, "s", function(v) end)
+addSlider(trig, "Cliques por segundo", 1, 20, 8, 1, "", function(v) end)
+addSlider(trig, "Distância máxima", 50, 1500, 600, 10, " studs", function(v) end)
+addToggle(trig, "Só com Tool equipada", true, function(on) end)
+addDropdown(trig, "Método de disparo", { "Tool", "Click" }, "Tool", function(opt) end)
+addToggle(trig, "Ignorar aliados", true, function(on) end)
+addToggle(trig, "Ignorar ForceField", true, function(on) end)
+addToggle(trig, "Ignorar amigos", false, function(on) end)
+addSlider(trig, "Distância do alvo", 0, 50000, 0, 250, " studs", function(v) end)
+addToggle(trig, "Ativar Caça automática", false, function(on) end)
+addSlider(trig, "Tempo por alvo", 1, 15, 4, 0.5, "s", function(v) end)
+addSlider(trig, "Distância do teleport", 3, 30, 6, 1, " studs", function(v) end)
+
+local silent = createTab("Silent", "grid", "Seleção e FOV.")
+addToggle(silent, "Ativar Silent", false, function(on) end)
+addDropdown(silent, "Parte do corpo", { "Head", "Neck", "Chest", "Root", "Closest" }, "Head", function(opt) end)
+addSlider(silent, "FOV", 20, 800, 200, 10, "px", function(v) end)
+addDropdown(silent, "Centro do FOV", { "Screen", "Mouse" }, "Screen", function(opt) end)
+addSlider(silent, "Chance de acerto", 1, 100, 100, 1, "%", function(v) end)
+addSlider(silent, "Predição", 0, 0.4, 0, 0.01, "s", function(v) end)
+addToggle(silent, "Checar parede", true, function(on) end)
+addToggle(silent, "Mostrar círculo de FOV", true, function(on) end)
+addToggle(silent, "Marcador no alvo", true, function(on) end)
+
+local esp = createTab("ESP", "eye", "Elementos na tela.")
+addToggle(esp, "Ativar ESP", false, function(on) end)
+addSlider(esp, "Distância máxima", 0, 50000, 0, 250, " studs", function(v) end)
+addSlider(esp, "Tamanho do texto", 10, 20, 13, 1, "px", function(v) end)
+addToggle(esp, "Mostrar aliados", true, function(on) end)
+addToggle(esp, "Box", true, function(on) end)
+addDropdown(esp, "Estilo do box", { "Corners", "Full" }, "Corners", function(opt) end)
+addToggle(esp, "Barra de vida", true, function(on) end)
+addToggle(esp, "Nome", true, function(on) end)
+addToggle(esp, "Distância", true, function(on) end)
+addToggle(esp, "Tracer", false, function(on) end)
+addDropdown(esp, "Origem do tracer", { "Bottom", "Center", "Top" }, "Bottom", function(opt) end)
+addToggle(esp, "Skeleton", false, function(on) end)
+addToggle(esp, "Chams (Highlight)", false, function(on) end)
+addToggle(esp, "Usar cor do time", false, function(on) end)
+addToggle(esp, "Mudar cor se visível", false, function(on) end)
+
+local mover = createTab("Mover", "box", "Movimento e posição.")
+addToggle(mover, "Ativar Fly", false, function(on) end)
+addDropdown(mover, "Modo do Fly", { "Híbrido", "Livre" }, "Híbrido", function(opt) end)
+addToggle(mover, "Botões ▲ ▼ na tela", true, function(on) end)
+addSlider(mover, "Vel. vertical (Híbrido)", 5, 150, 40, 5, "", function(v) end)
+addToggle(mover, "Pairar sem cair", true, function(on) end)
+addSlider(mover, "Velocidade do Fly (Livre)", 10, 300, 80, 5, "", function(v) end)
+addDropdown(mover, "Direção do voo", { "Camera", "Horizontal" }, "Camera", function(opt) end)
+addToggle(mover, "Alinhar com a câmera", true, function(on) end)
+addToggle(mover, "Ativar Speed", false, function(on) end)
+addDropdown(mover, "Modo da velocidade", { "WalkSpeed", "Velocity" }, "WalkSpeed", function(opt) end)
+addSlider(mover, "Velocidade alvo", 16, 250, 60, 1, "", function(v) end)
+addSlider(mover, "Rampa de aceleração", 0, 3, 0, 0.1, "s", function(v) end)
+addSlider(mover, "Multiplicador sprint", 1, 3, 1.5, 0.1, "x", function(v) end)
+addButton(mover, "Teleportar mais próximo", THEME.text, function() end)
+
+local armas = createTab("Armas", "box", "Combate e Tools.")
+addToggle(armas, "Anti-recoil", false, function(on) end)
+addSlider(armas, "Força do anti-recoil", 0.1, 1, 0.6, 0.05, "", function(v) end)
+addToggle(armas, "Munição infinita", false, function(on) end)
+addSlider(armas, "Valor da munição", 50, 9999, 999, 50, "", function(v) end)
+addButton(armas, "Clonar Tools", THEME.text, function() end)
+addButton(armas, "Equipar próxima Tool", THEME.text, function() end)
+
+local scanner = createTab("Scanner", "box", "Diagnóstico.")
+addButton(scanner, "Diagnóstico de jogadores", THEME.text, function() end)
+addToggle(scanner, "Mostrar no console (F9)", false, function(on) end)
+
+local tela = createTab("Tela", "eye", "Desempenho e câmera.")
+addToggle(tela, "Limite de 120 FPS", false, function(on) end)
+addToggle(tela, "Efeito tela Wide", false, function(on) end)
+addSlider(tela, "Intensidade Wide (FOV)", 70, 120, 100, 1, "°", function(v) end)
+
+local config = createTab("Config", "gear", "Janela e sistema.")
+addToggle(config, "HUD de status no topo", true, function(on) end)
+addToggle(config, "Notificações", true, function(on) end)
+addToggle(config, "Modo Compacto", false, function(on)
 	compact = on
 	fitWindow(false)
 end)
-addSlider(visual, "Tamanho da bolha", 48, 72, 56, 1, "px", function(v)
+addSlider(config, "Tamanho da bolha", 48, 72, 56, 1, "px", function(v)
 	bubble.Size = UDim2.fromOffset(v, v)
 end)
-
-local extras = createTab("Extras", "box", "Opções adicionais.")
-addToggle(extras, "Opção Extra", false, function(on) end)
-addDropdown(extras, "Notificações", { "Todas", "Importantes", "Nenhuma" }, "Todas", function(option) end)
-
-local ajustes = createTab("Ajustes", "gear", "Janela e sistema.")
-addButton(ajustes, "Centralizar janela", THEME.text, function()
+addToggle(config, "Mostrar bolha flutuante", true, function(on)
+	bubble.Visible = on
+end)
+addButton(config, "Centralizar janela", THEME.text, function()
 	fitWindow(true)
 end)
-addButton(ajustes, "Descarregar UI", THEME.danger, unload)
+addButton(config, "Descarregar UI", THEME.danger, unload)
 
-selectTab("Principal")
+selectTab("Trigger")
 fitWindow(true)
-
--- =====================
--- 4. TRANSIÇÃO KEY -> UI (lógica intacta)
--- =====================
-local function abrirPainel()
-	if not alive then return end
-	keyFrame.Visible = false
-	bubble.Visible = true
-	mainFrame.Visible = true
-end
-
-local validating = false
-track(validateBtn.Activated:Connect(function()
-	if not alive or validating then return end
-	validating = true
-	local ok, msg = validarKey(keyBox.Text)
-	if ok then
-		statusLabel.Text = msg or "OK"
-		statusLabel.TextColor3 = THEME.success
-		tween(keyScale, 0.15, { Scale = 0.9 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		task.delay(0.15, function()
-			if alive then
-				abrirPainel()
-			end
-		end)
-	else
-		statusLabel.Text = msg or "Key inválida."
-		statusLabel.TextColor3 = THEME.danger
-		validating = false
-	end
-end))
-
--- animação de entrada
-keyScale.Scale = 0.9
-tween(keyScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
