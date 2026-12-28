@@ -1,6 +1,7 @@
 -- Sousa Mods UI v2 · Luau puro · foco mobile
 -- Layout: barra lateral + cabeçalho + controles (conforme a referência)
 -- Preservados: track, unload, makeDraggable, validarKey, abrirPainel
+-- [FIX] Bloco "VALIDAÇÃO + ABRIR PAINEL" restaurado no fim do script.
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -155,7 +156,6 @@ local screenGui = make("ScreenGui", {
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, playerGui)
 
--- Unload seguro
 local function unload()
 	if not alive then return end
 	alive = false
@@ -171,7 +171,6 @@ local function unload()
 	end
 end
 
--- Reexecutar o script também desliga as conexões da execução anterior
 track(screenGui.Destroying:Connect(unload))
 
 -- Arrasto seguro (lógica do Gemini mantida)
@@ -452,7 +451,6 @@ local function addDropdown(page, text, options, default, callback)
 		Size = UDim2.new(1, -44, 1, 0),
 	})
 
-	-- seta feita de pontos (sem Rotation, para respeitar o recorte da rolagem)
 	local function dotPos(i, up)
 		return UDim2.new(1, -20 + i, 0.5, (up and -1 or 1) * (2 - math.abs(i)))
 	end
@@ -560,7 +558,6 @@ local function addSlider(page, text, minVal, maxVal, default, step, suffix, call
 	addCorner(fill, 2)
 	addGradient(fill, Color3.fromRGB(190, 32, 8), THEME.accent, 0)
 
-	-- knob em anel, como na referência
 	local knob = frame(bar, {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(8, 8),
@@ -601,7 +598,7 @@ local function addSlider(page, text, minVal, maxVal, default, step, suffix, call
 	end
 
 	onHold(bar, function(input)
-		page.ScrollingEnabled = false -- evita rolar a página enquanto arrasta
+		page.ScrollingEnabled = false
 		sliding = { input = input, move = move }
 		tween(knobScale, 0.1, { Scale = 1.3 })
 		move(input.Position.X)
@@ -753,16 +750,15 @@ local mainFrame, mainBody, mainScale = makeWindow("MainFrame", LAYOUT.width, LAY
 mainFrame.ZIndex = 2
 mainFrame.Visible = false
 
--- Barra lateral
 local SIDE = LAYOUT.sidebar
 local sidebar = frame(mainBody, { Size = UDim2.new(0, SIDE, 1, 0), BackgroundColor3 = THEME.sidebar })
 addCorner(sidebar, 14)
-frame(sidebar, { -- deixa o lado direito reto
+frame(sidebar, {
 	Position = UDim2.new(1, -14, 0, 0),
 	Size = UDim2.new(0, 14, 1, 0),
 	BackgroundColor3 = THEME.sidebar,
 })
-frame(mainBody, { -- divisória
+frame(mainBody, {
 	Position = UDim2.fromOffset(SIDE, 0),
 	Size = UDim2.new(0, 1, 1, 0),
 	BackgroundColor3 = THEME.stroke,
@@ -799,7 +795,6 @@ local brand = label(sidebar, "SOUSA\nMODS", {
 	ZIndex = 2,
 })
 
--- Cabeçalho (também é a área de arrasto)
 local header = frame(mainBody, {
 	Position = UDim2.fromOffset(SIDE + 11, 10),
 	Size = UDim2.new(1, -(SIDE + 21), 0, 46),
@@ -966,7 +961,7 @@ local function fitWindow(recenter)
 end
 
 track(screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-	fitWindow(true) -- girar o celular reajusta e recentraliza
+	fitWindow(true)
 end))
 
 local panelOpen = false
@@ -1009,7 +1004,6 @@ end)
 
 -- =====================
 -- CONTEÚDO DAS ABAS (apenas visual)
--- Ícones: "grid", "eye", "box", "gear"
 -- =====================
 
 local aimbot = createTab("Aimbot", "grid", "Em manutenção.")
@@ -1109,5 +1103,39 @@ addButton(config, "Centralizar janela", THEME.text, function()
 end)
 addButton(config, "Descarregar UI", THEME.danger, unload)
 
+-- =====================
+-- [FIX] VALIDAÇÃO + ABRIR PAINEL
+-- (bloco que estava faltando no V2 — por isso ficava em "Aguardando...")
+-- =====================
+local function abrirPainel()
+	if not alive then return end
+	keyFrame.Visible = false
+	bubble.Visible = true
+	mainFrame.Visible = true
+end
+
+local validating = false
+track(validateBtn.Activated:Connect(function()
+	if not alive or validating then return end
+	validating = true
+	local ok, msg = validarKey(keyBox.Text)
+	if ok then
+		statusLabel.Text = msg or "OK"
+		statusLabel.TextColor3 = THEME.success
+		task.delay(0.15, function()
+			if alive then
+				abrirPainel()
+			end
+		end)
+	else
+		statusLabel.Text = msg or "Key inválida."
+		statusLabel.TextColor3 = THEME.danger
+		validating = false
+	end
+end))
+
+-- =====================
+-- INIT
+-- =====================
 selectTab("Trigger")
 fitWindow(true)
