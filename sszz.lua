@@ -1,670 +1,1078 @@
--- ============================================================
--- UNIVERSAL SILENT AIM + RAYFIELD + ADONIS NEUTRALIZER + FPS BOOST
--- v4 — ZERO print/warn (imune a LogService detector)
--- ============================================================
+-- Sousa Mods UI v2 · Luau puro · foco mobile
+-- Layout: barra lateral + cabeçalho + controles (conforme a referência)
+-- Preservados: track, unload, makeDraggable, validarKey, abrirPainel
 
-if not game:IsLoaded() then game.Loaded:Wait() end
-if not syn or not protectgui then getgenv().protectgui = function() end end
-
--- Logs vão pra cá, nunca pro console
-getgenv().USA_Logs = {}
-
-local REQUIRED = {"hookmetamethod", "newcclosure", "checkcaller", "hookfunction", "getgc", "Drawing", "writefile"}
-for _, fn in ipairs(REQUIRED) do
-    if not getgenv()[fn] and not (fn == "Drawing" and Drawing) then return end
-end
-
--- ============================================================
--- FASE 1: NEUTRALIZER (SEM PRINT/WARN)
--- ============================================================
-local neutralizerStats = { detectHook = 0, scriptsKilled = 0, done = false }
-
-local function killScriptsByName()
-    local killed = 0
-    local roots = {
-        game:GetService("ReplicatedStorage"),
-        game:GetService("ReplicatedFirst"),
-    }
-    for _, root in ipairs(roots) do
-        if not root then continue end
-        for _, d in ipairs(root:GetDescendants()) do
-            if d:IsA("LocalScript") or d:IsA("ModuleScript") then
-                local n = d.Name:lower()
-                if n == "adonis" or n == "adonis_loader" or n == "adonis_client"
-                or n == "indexinstance" or n == "namecallinstance"
-                or n == "anticheat" or n == "anti_exploit" then
-                    pcall(function()
-                        if d:IsA("LocalScript") then d.Disabled = true else d:Destroy() end
-                    end)
-                    killed = killed + 1
-                end
-            end
-        end
-    end
-    return killed
-end
-
-local function hookDetectedAsync()
-    task.spawn(function()
-        local ok, gc = pcall(getgc, true)
-        if not ok or not gc then
-            neutralizerStats.done = true
-            return
-        end
-        local count = 0
-        for _, v in next, gc do
-            count = count + 1
-            if count % 300 == 0 then task.wait() end
-
-            if type(v) == "table" then
-                local d  = rawget(v, "Detected")
-                local rl = rawget(v, "RLocked")
-                if type(d) == "function" and rl ~= nil then
-                    pcall(hookfunction, d, function() return false end)
-                    neutralizerStats.detectHook = neutralizerStats.detectHook + 1
-                end
-            end
-        end
-        neutralizerStats.done = true
-    end)
-end
-
-neutralizerStats.scriptsKilled = killScriptsByName()
-hookDetectedAsync()
-
--- ============================================================
--- FASE 2: SETTINGS
--- ============================================================
-local SilentAimSettings = {
-    Enabled = false,
-    ToggleKey = "RightAlt",
-    TeamCheck = false,
-    VisibleCheck = false,
-    TargetPart = "HumanoidRootPart",
-    SilentAimMethod = "Raycast",
-    FOVRadius = 130,
-    FOVVisible = false,
-    ShowSilentAimTarget = false,
-    MouseHitPrediction = false,
-    MouseHitPredictionAmount = 0.165,
-    HitChance = 100,
-    FOVColor = Color3.fromRGB(54, 57, 241),
-    MouseVisualizeColor = Color3.fromRGB(54, 57, 241),
-}
-getgenv().SilentAimSettings = SilentAimSettings
-
-local MainFileName = "UniversalSilentAim"
-local SelectedFile, FileToSave = "", ""
-
-local Camera = workspace.CurrentCamera
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local Lighting = game:GetService("Lighting")
 local UserInputService = game:GetService("UserInputService")
-local HttpService = game:GetService("HttpService")
-local LocalPlayer = Players.LocalPlayer
-local Mouse = LocalPlayer:GetMouse()
+local TweenService = game:GetService("TweenService")
 
-local GetPlayers = Players.GetPlayers
-local WorldToScreen = Camera.WorldToScreenPoint
-local WorldToViewportPoint = Camera.WorldToViewportPoint
-local GetPartsObscuringTarget = Camera.GetPartsObscuringTarget
-local FindFirstChild = game.FindFirstChild
-local RenderStepped = RunService.RenderStepped
-local GetMouseLocation = UserInputService.GetMouseLocation
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
 
-local resume = coroutine.resume
-local create = coroutine.create
+local OLD_NAME = "SousaModsUI"
+local oldGui = playerGui:FindFirstChild(OLD_NAME)
+if oldGui then
+	oldGui:Destroy()
+end
 
-local ValidTargetParts = {"Head", "HumanoidRootPart"}
-local PredictionAmount = 0.165
-
-local mouse_box = Drawing.new("Square")
-mouse_box.Visible = false
-mouse_box.ZIndex = 999
-mouse_box.Color = SilentAimSettings.MouseVisualizeColor
-mouse_box.Thickness = 1
-mouse_box.Size = Vector2.new(20, 20)
-mouse_box.Filled = false
-
-local fov_circle = Drawing.new("Circle")
-fov_circle.Thickness = 1
-fov_circle.NumSides = 100
-fov_circle.Radius = 130
-fov_circle.Filled = false
-fov_circle.Visible = false
-fov_circle.ZIndex = 999
-fov_circle.Transparency = 1
-fov_circle.Color = SilentAimSettings.FOVColor
-
-local ExpectedArguments = {
-    FindPartOnRayWithIgnoreList = { ArgCountRequired = 3, Args = {"Instance", "Ray", "table", "boolean", "boolean"} },
-    FindPartOnRayWithWhitelist = { ArgCountRequired = 3, Args = {"Instance", "Ray", "table", "boolean"} },
-    FindPartOnRay = { ArgCountRequired = 2, Args = {"Instance", "Ray", "Instance", "boolean", "boolean"} },
-    Raycast = { ArgCountRequired = 3, Args = {"Instance", "Vector3", "Vector3", "RaycastParams"} }
+-- =====================
+-- AJUSTES RÁPIDOS (cores, tamanhos, fonte)
+-- =====================
+local THEME = {
+	window    = Color3.fromRGB(8, 12, 28),     -- fundo do painel
+	sidebar   = Color3.fromRGB(4, 8, 21),
+	bg        = Color3.fromRGB(2, 3, 12),      -- cabeçalho e aba ativa
+	card      = Color3.fromRGB(22, 28, 45),    -- dropdowns e botões
+	cardHover = Color3.fromRGB(34, 42, 66),
+	stroke    = Color3.fromRGB(38, 46, 72),
+	text      = Color3.fromRGB(228, 231, 238),
+	muted     = Color3.fromRGB(126, 134, 158),
+	accent    = Color3.fromRGB(240, 52, 10),   -- vermelho da referência
+	purple    = Color3.fromRGB(139, 86, 255),
+	danger    = Color3.fromRGB(235, 70, 90),
+	success   = Color3.fromRGB(94, 224, 148),
 }
 
-function CalculateChance(Percentage)
-    Percentage = math.floor(Percentage)
-    return Random.new():NextNumber(0, 1) <= Percentage / 100
+local LAYOUT = {
+	width = 440, height = 352,
+	compactWidth = 372, compactHeight = 296,
+	sidebar = 82, tabHeight = 64,
+}
+
+local FAMILY = Font.fromEnum(Enum.Font.RobotoCondensed).Family
+local FONT = {
+	regular = Font.new(FAMILY, Enum.FontWeight.Regular),
+	bold = Font.new(FAMILY, Enum.FontWeight.Bold),
+}
+local WHITE = Color3.new(1, 1, 1)
+
+-- =====================
+-- BASE (lógica preservada)
+-- =====================
+local alive = true
+local connections = {}
+
+local function track(conn)
+	table.insert(connections, conn)
+	return conn
 end
 
-do
-    if not isfolder(MainFileName) then makefolder(MainFileName) end
-    if not isfolder(MainFileName .. "/" .. tostring(game.PlaceId)) then
-        makefolder(MainFileName .. "/" .. tostring(game.PlaceId))
-    end
+local function trim(s)
+	return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local function GetFiles()
-    local out = {}
-    local ok, files = pcall(listfiles, MainFileName .. "/" .. tostring(game.PlaceId))
-    if not ok or not files then return out end
-    for i = 1, #files do
-        local file = files[i]
-        if file:sub(-4) == '.lua' then
-            local pos = file:find('.lua', 1, true)
-            local start = pos
-            local char = file:sub(pos, pos)
-            while char ~= '/' and char ~= '\\' and char ~= '' do
-                pos = pos - 1
-                char = file:sub(pos, pos)
-            end
-            if char == '/' or char == '\\' then
-                table.insert(out, file:sub(pos + 1, start - 1))
-            end
-        end
-    end
-    return out
+-- Substitua aqui pela sua validação real (ex: lista/API externa)
+local function validarKey(input)
+	local k = trim(input)
+	if #k == 0 then
+		return false, "Digite uma key antes de validar."
+	end
+	return true, "Key aceita."
 end
 
-local function UpdateFile(FileName)
-    pcall(writefile, MainFileName .. "/" .. tostring(game.PlaceId) .. "/" .. FileName .. ".lua",
-        HttpService:JSONEncode(SilentAimSettings))
+-- =====================
+-- HELPERS VISUAIS
+-- =====================
+local function make(className, props, parent)
+	local obj = Instance.new(className)
+	for k, v in pairs(props) do
+		obj[k] = v
+	end
+	if parent then
+		obj.Parent = parent
+	end
+	return obj
 end
 
-local function LoadFile(FileName)
-    local ok, data = pcall(readfile, MainFileName .. "/" .. tostring(game.PlaceId) .. "/" .. FileName .. ".lua")
-    if not ok then return end
-    local ok2, ConfigData = pcall(HttpService.JSONDecode, HttpService, data)
-    if not ok2 or type(ConfigData) ~= "table" then return end
-    for k, v in next, ConfigData do SilentAimSettings[k] = v end
+local function with(defaults, props)
+	for k, v in pairs(props or {}) do
+		defaults[k] = v
+	end
+	return defaults
 end
 
-local function getPositionOnScreen(Vector)
-    local Vec3, OnScreen = WorldToScreen(Camera, Vector)
-    return Vector2.new(Vec3.X, Vec3.Y), OnScreen
+local function frame(parent, props)
+	return make("Frame", with({ BorderSizePixel = 0 }, props), parent)
 end
 
-local function ValidateArguments(Args, RayMethod)
-    local Matches = 0
-    if #Args < RayMethod.ArgCountRequired then return false end
-    for Pos, Argument in next, Args do
-        if typeof(Argument) == RayMethod.Args[Pos] then Matches = Matches + 1 end
-    end
-    return Matches >= RayMethod.ArgCountRequired
+local function button(parent, props)
+	return make("TextButton", with({
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+		BackgroundColor3 = THEME.card,
+		FontFace = FONT.regular,
+	}, props), parent)
 end
 
-local function getDirection(Origin, Position)
-    return (Position - Origin).Unit * 1000
+local function label(parent, text, props)
+	return make("TextLabel", with({
+		Text = text,
+		BackgroundTransparency = 1,
+		TextColor3 = THEME.text,
+		FontFace = FONT.regular,
+		TextSize = 15,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, props), parent)
 end
 
-local function getMousePosition()
-    return GetMouseLocation(UserInputService)
+local function addCorner(parent, radius)
+	return make("UICorner", { CornerRadius = UDim.new(0, radius or 8) }, parent)
 end
 
-local function IsPlayerVisible(Player)
-    local PC, LPC = Player.Character, LocalPlayer.Character
-    if not (PC and LPC) then return false end
-    local Root = FindFirstChild(PC, SilentAimSettings.TargetPart)
-                 or FindFirstChild(PC, "HumanoidRootPart")
-    if not Root then return false end
-    local ok, objs = pcall(function()
-        return Camera:GetPartsObscuringTarget({Root.Position, LPC, PC}, {LPC, PC})
-    end)
-    return ok and #objs == 0
+local function addStroke(parent, color, thickness, transparency)
+	return make("UIStroke", {
+		Color = color or THEME.stroke,
+		Thickness = thickness or 1,
+		Transparency = transparency or 0.6,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, parent)
 end
 
--- Cache por frame
-local currentFrame = 0
-RunService.Heartbeat:Connect(function() currentFrame = currentFrame + 1 end)
-
-local cachedTarget = nil
-local cachedFrame = -1
-
-local function computeClosestPlayer()
-    if not SilentAimSettings.TargetPart then return nil end
-    local Closest, DistanceToMouse
-    local mousePos = getMousePosition()
-
-    for _, Player in next, GetPlayers(Players) do
-        if Player == LocalPlayer then continue end
-        if SilentAimSettings.TeamCheck and Player.Team == LocalPlayer.Team then continue end
-        local Character = Player.Character
-        if not Character then continue end
-        if SilentAimSettings.VisibleCheck and not IsPlayerVisible(Player) then continue end
-        local HRP = FindFirstChild(Character, "HumanoidRootPart")
-        if not HRP then continue end
-        local Hum = FindFirstChild(Character, "Humanoid")
-        if not Hum or Hum.Health <= 0 then continue end
-        local ScreenPosition, OnScreen = getPositionOnScreen(HRP.Position)
-        if not OnScreen then continue end
-        local Distance = (mousePos - ScreenPosition).Magnitude
-        if Distance <= (DistanceToMouse or SilentAimSettings.FOVRadius or 2000) then
-            Closest = ((SilentAimSettings.TargetPart == "Random"
-                and Character[ValidTargetParts[math.random(1, #ValidTargetParts)]])
-                or Character[SilentAimSettings.TargetPart])
-            DistanceToMouse = Distance
-        end
-    end
-    return Closest
+local function addGradient(parent, color1, color2, rotation)
+	return make("UIGradient", {
+		Color = ColorSequence.new(color1, color2),
+		Rotation = rotation or 90,
+	}, parent)
 end
 
-local function getClosestPlayer()
-    if cachedFrame == currentFrame then return cachedTarget end
-    cachedFrame = currentFrame
-    cachedTarget = computeClosestPlayer()
-    return cachedTarget
+local function tween(obj, time, goal, style, direction)
+	TweenService:Create(obj, TweenInfo.new(
+		time,
+		style or Enum.EasingStyle.Quad,
+		direction or Enum.EasingDirection.Out
+	), goal):Play()
 end
 
--- ============================================================
--- FASE 3: FPS BOOST
--- ============================================================
-local FPSState = { enabled = false, originalLighting = nil }
+-- =====================
+-- SCREENGUI + UNLOAD
+-- =====================
+local screenGui = make("ScreenGui", {
+	Name = OLD_NAME,
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = 50,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, playerGui)
 
-local function applyFPSBoost()
-    if FPSState.enabled then return end
-    FPSState.enabled = true
-    FPSState.originalLighting = {
-        GlobalShadows = Lighting.GlobalShadows,
-        FogEnd = Lighting.FogEnd,
-        Brightness = Lighting.Brightness,
-        EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
-        EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
-    }
-    pcall(function()
-        Lighting.GlobalShadows = false
-        Lighting.FogEnd = 100000
-        Lighting.Brightness = 2
-        Lighting.EnvironmentDiffuseScale = 0
-        Lighting.EnvironmentSpecularScale = 0
-    end)
-    pcall(function()
-        local t = workspace:FindFirstChildOfClass("Terrain")
-        if t then
-            t.WaterWaveSize = 0; t.WaterWaveSpeed = 0
-            t.WaterReflectance = 0; t.WaterTransparency = 0
-        end
-    end)
-    task.spawn(function()
-        for _, v in ipairs(workspace:GetDescendants()) do
-            if v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Smoke")
-            or v:IsA("Fire") or v:IsA("Sparkles") then
-                pcall(function() v.Enabled = false end)
-            end
-            if v:IsA("Decal") or v:IsA("Texture") then
-                pcall(function() v.Transparency = 1 end)
-            end
-            if v:IsA("PostEffect") or v:IsA("BlurEffect")
-            or v:IsA("SunRaysEffect") or v:IsA("ColorCorrectionEffect") then
-                pcall(function() v.Enabled = false end)
-            end
-        end
-    end)
-    task.spawn(function()
-        while FPSState.enabled do
-            task.wait(2)
-            if not FPSState.enabled then break end
-            for _, v in ipairs(workspace:GetDescendants()) do
-                if v:IsA("ParticleEmitter") and v.Enabled then
-                    pcall(function() v.Enabled = false end)
-                end
-            end
-        end
-    end)
+-- Unload seguro
+local function unload()
+	if not alive then return end
+	alive = false
+	for i = #connections, 1, -1 do
+		local c = connections[i]
+		if c and c.Connected then
+			c:Disconnect()
+		end
+		connections[i] = nil
+	end
+	if screenGui and screenGui.Parent then
+		screenGui:Destroy()
+	end
 end
 
-local function restoreFPSBoost()
-    if not FPSState.enabled then return end
-    FPSState.enabled = false
-    local o = FPSState.originalLighting
-    if o then
-        pcall(function()
-            Lighting.GlobalShadows = o.GlobalShadows
-            Lighting.FogEnd = o.FogEnd
-            Lighting.Brightness = o.Brightness
-            Lighting.EnvironmentDiffuseScale = o.EnvironmentDiffuseScale
-            Lighting.EnvironmentSpecularScale = o.EnvironmentSpecularScale
-        end)
-    end
+-- Reexecutar o script também desliga as conexões da execução anterior
+track(screenGui.Destroying:Connect(unload))
+
+-- Arrasto seguro (lógica do Gemini mantida)
+local function makeDraggable(handle, target, onTap)
+	handle.Active = true
+	local dragging = false
+	local moved = false
+	local activeInput = nil
+	local startPos = nil
+	local startFramePos = nil
+
+	track(handle.InputBegan:Connect(function(input)
+		if not alive then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			moved = false
+			activeInput = input
+			startPos = input.Position
+			startFramePos = target.Position
+		end
+	end))
+
+	track(UserInputService.InputChanged:Connect(function(input)
+		if not alive or not dragging then return end
+		if input == activeInput
+			or (input.UserInputType == Enum.UserInputType.MouseMovement
+				and activeInput.UserInputType == Enum.UserInputType.MouseButton1) then
+			local delta = input.Position - startPos
+			if delta.Magnitude > 8 then
+				moved = true
+			end
+			target.Position = UDim2.new(
+				startFramePos.X.Scale,
+				startFramePos.X.Offset + delta.X,
+				startFramePos.Y.Scale,
+				startFramePos.Y.Offset + delta.Y
+			)
+		end
+	end))
+
+	track(UserInputService.InputEnded:Connect(function(input)
+		if not alive or not dragging then return end
+		if input == activeInput then
+			dragging = false
+			activeInput = nil
+			if not moved and onTap then
+				onTap()
+			end
+		end
+	end))
 end
 
--- ============================================================
--- FASE 4: RAYFIELD UI
--- ============================================================
-local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+-- =====================
+-- TOQUE (um só InputEnded solta botões e sliders)
+-- =====================
+local releases = {}
+local sliding = nil
 
-local Window = Rayfield:CreateWindow({
-    Name = "Universal Silent Aim",
-    LoadingTitle = "Universal Silent Aim",
-    LoadingSubtitle = "by Averiias, Stefanuk12, xaxa",
-    ShowText = "USA",
-    Theme = "Default",
-    ToggleUIKeybind = "K",
-    ConfigurationSaving = { Enabled = false },
-    KeySystem = false
-})
+local function isPress(input)
+	return input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch
+end
 
-local GeneralTab = Window:CreateTab("General", nil)
-local VisualsTab = Window:CreateTab("Visuals", nil)
-local FPSTab     = Window:CreateTab("FPS", nil)
-local ConfigTab  = Window:CreateTab("Config", nil)
+local function onHold(obj, down, up)
+	track(obj.InputBegan:Connect(function(input)
+		if alive and isPress(input) then
+			releases[input] = releases[input] or {}
+			table.insert(releases[input], up)
+			down(input)
+		end
+	end))
+end
 
-GeneralTab:CreateSection("Aim")
-
-local ToggleEnabled
-ToggleEnabled = GeneralTab:CreateToggle({
-    Name = "Enabled",
-    CurrentValue = false,
-    Flag = "aim_Enabled",
-    Callback = function(Value)
-        SilentAimSettings.Enabled = Value
-        if not Value then mouse_box.Visible = false end
-    end
-})
-
-GeneralTab:CreateKeybind({
-    Name = "Toggle Key",
-    CurrentKeybind = "RightAlt",
-    HoldToInteract = false,
-    Flag = "aim_ToggleKey",
-    Callback = function()
-        local newState = not SilentAimSettings.Enabled
-        SilentAimSettings.Enabled = newState
-        if ToggleEnabled and ToggleEnabled.Set then ToggleEnabled:Set(newState) end
-        mouse_box.Visible = newState and SilentAimSettings.ShowSilentAimTarget
-    end
-})
-
-GeneralTab:CreateToggle({ Name = "Team Check", CurrentValue = false, Flag = "aim_TeamCheck",
-    Callback = function(v) SilentAimSettings.TeamCheck = v end })
-
-GeneralTab:CreateToggle({ Name = "Visible Check", CurrentValue = false, Flag = "aim_VisibleCheck",
-    Callback = function(v) SilentAimSettings.VisibleCheck = v end })
-
-GeneralTab:CreateSection("Target")
-
-GeneralTab:CreateDropdown({
-    Name = "Target Part",
-    Options = {"Head", "HumanoidRootPart", "Random"},
-    CurrentOption = SilentAimSettings.TargetPart,
-    Flag = "aim_TargetPart",
-    Callback = function(o) SilentAimSettings.TargetPart = o end
-})
-
-GeneralTab:CreateDropdown({
-    Name = "Silent Aim Method",
-    Options = {"Raycast", "FindPartOnRay", "FindPartOnRayWithWhitelist",
-               "FindPartOnRayWithIgnoreList", "Mouse.Hit/Target"},
-    CurrentOption = SilentAimSettings.SilentAimMethod,
-    Flag = "aim_Method",
-    Callback = function(o) SilentAimSettings.SilentAimMethod = o end
-})
-
-GeneralTab:CreateSlider({
-    Name = "Hit Chance", Range = {0, 100}, Increment = 1, Suffix = "%",
-    CurrentValue = 100, Flag = "aim_HitChance",
-    Callback = function(v) SilentAimSettings.HitChance = v end
-})
-
-VisualsTab:CreateSection("FOV Circle")
-
-VisualsTab:CreateToggle({ Name = "Show FOV Circle", CurrentValue = false, Flag = "fov_Visible",
-    Callback = function(v)
-        SilentAimSettings.FOVVisible = v
-        fov_circle.Visible = v
-    end })
-
-VisualsTab:CreateColorPicker({ Name = "FOV Color", Color = SilentAimSettings.FOVColor, Flag = "fov_Color",
-    Callback = function(v) SilentAimSettings.FOVColor = v; fov_circle.Color = v end })
-
-VisualsTab:CreateSlider({ Name = "FOV Circle Radius", Range = {0, 360}, Increment = 1, Suffix = "px",
-    CurrentValue = 130, Flag = "fov_Radius",
-    Callback = function(v)
-        SilentAimSettings.FOVRadius = v
-        fov_circle.Radius = v
-    end })
-
-VisualsTab:CreateSection("Target Visualizer")
-
-VisualsTab:CreateToggle({ Name = "Show Silent Aim Target", CurrentValue = false, Flag = "aim_ShowTarget",
-    Callback = function(v)
-        SilentAimSettings.ShowSilentAimTarget = v
-        if not v then mouse_box.Visible = false end
-    end })
-
-VisualsTab:CreateColorPicker({ Name = "Target Color", Color = SilentAimSettings.MouseVisualizeColor, Flag = "aim_TargetColor",
-    Callback = function(v) SilentAimSettings.MouseVisualizeColor = v; mouse_box.Color = v end })
-
-VisualsTab:CreateSection("Prediction")
-
-VisualsTab:CreateToggle({ Name = "Mouse.Hit Prediction", CurrentValue = false, Flag = "aim_Prediction",
-    Callback = function(v) SilentAimSettings.MouseHitPrediction = v end })
-
-VisualsTab:CreateSlider({ Name = "Prediction Amount", Range = {0.165, 1}, Increment = 0.001, Suffix = "s",
-    CurrentValue = 0.165, Flag = "aim_PredictionAmount",
-    Callback = function(v)
-        PredictionAmount = v
-        SilentAimSettings.MouseHitPredictionAmount = v
-    end })
-
-FPSTab:CreateSection("FPS Boost")
-
-FPSTab:CreateToggle({
-    Name = "Enable FPS Boost",
-    CurrentValue = false,
-    Flag = "fps_Enabled",
-    Callback = function(v)
-        if v then
-            applyFPSBoost()
-            Rayfield:Notify({ Title = "FPS Boost", Content = "Ativado", Duration = 4, Image = 4483362458 })
-        else
-            restoreFPSBoost()
-            Rayfield:Notify({ Title = "FPS Boost", Content = "Desativado", Duration = 4, Image = 4483362458 })
-        end
-    end
-})
-
-FPSTab:CreateButton({
-    Name = "🔥 Limpar Efeitos Agora",
-    Callback = function()
-        local removed = 0
-        for _, v in ipairs(workspace:GetDescendants()) do
-            if v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Smoke")
-            or v:IsA("Fire") or v:IsA("Sparkles") then
-                pcall(function() v.Enabled = false end)
-                removed = removed + 1
-            end
-        end
-        Rayfield:Notify({ Title = "FPS", Content = removed .. " efeitos desligados", Duration = 4, Image = 4483362458 })
-    end
-})
-
-FPSTab:CreateButton({
-    Name = "⬇️ Qualidade Baixa",
-    Callback = function()
-        pcall(function()
-            settings().Rendering.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level01
-            settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
-        end)
-        Rayfield:Notify({ Title = "FPS", Content = "Qualidade reduzida", Duration = 3, Image = 4483362458 })
-    end
-})
-
-FPSTab:CreateButton({
-    Name = "⬆️ Restaurar Qualidade",
-    Callback = function()
-        pcall(function()
-            settings().Rendering.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level04
-            settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
-        end)
-        Rayfield:Notify({ Title = "FPS", Content = "Qualidade restaurada", Duration = 3, Image = 4483362458 })
-    end
-})
-
-ConfigTab:CreateSection("Create Configuration")
-
-ConfigTab:CreateInput({ Name = "File Name", CurrentValue = "", PlaceholderText = "nome...",
-    RemoveTextAfterFocusLost = false, Flag = "cfg_FileName",
-    Callback = function(t) if t and #t > 0 then FileToSave = t end end })
-
-ConfigTab:CreateButton({ Name = "Create Config File",
-    Callback = function()
-        if FileToSave ~= "" then
-            UpdateFile(FileToSave)
-            Rayfield:Notify({ Title = "Config", Content = "Criado: " .. FileToSave, Duration = 4, Image = 4483362458 })
-        end
-    end })
-
-ConfigTab:CreateSection("Load / Save")
-
-ConfigTab:CreateDropdown({ Name = "Config File", Options = GetFiles(), CurrentOption = nil, Flag = "cfg_Selected",
-    Callback = function(o) SelectedFile = o end })
-
-ConfigTab:CreateButton({ Name = "Save Configuration",
-    Callback = function()
-        if SelectedFile ~= "" then
-            UpdateFile(SelectedFile)
-            Rayfield:Notify({ Title = "Config", Content = "Salvo: " .. SelectedFile, Duration = 4, Image = 4483362458 })
-        end
-    end })
-
-ConfigTab:CreateButton({ Name = "Load Configuration",
-    Callback = function()
-        if SelectedFile ~= "" and table.find(GetFiles(), SelectedFile) then
-            LoadFile(SelectedFile)
-            fov_circle.Color = SilentAimSettings.FOVColor or fov_circle.Color
-            fov_circle.Radius = SilentAimSettings.FOVRadius or fov_circle.Radius
-            fov_circle.Visible = SilentAimSettings.FOVVisible or false
-            mouse_box.Color = SilentAimSettings.MouseVisualizeColor or mouse_box.Color
-            PredictionAmount = SilentAimSettings.MouseHitPredictionAmount or 0.165
-            Rayfield:Notify({ Title = "Config", Content = "Carregado: " .. SelectedFile, Duration = 4, Image = 4483362458 })
-        end
-    end })
-
--- ============================================================
--- FASE 5: RENDER LOOP
--- ============================================================
-resume(create(function()
-    RenderStepped:Connect(function()
-        if SilentAimSettings.ShowSilentAimTarget and SilentAimSettings.Enabled then
-            local Target = getClosestPlayer()
-            if Target then
-                local Root = Target.Parent.PrimaryPart or Target
-                local ScreenPos, IsOnScreen = WorldToViewportPoint(Camera, Root.Position)
-                mouse_box.Visible = IsOnScreen
-                mouse_box.Position = Vector2.new(ScreenPos.X, ScreenPos.Y)
-            else
-                mouse_box.Visible = false
-            end
-        else
-            mouse_box.Visible = false
-        end
-
-        if SilentAimSettings.FOVVisible then
-            fov_circle.Visible = true
-            fov_circle.Color = SilentAimSettings.FOVColor
-            fov_circle.Position = getMousePosition()
-        else
-            fov_circle.Visible = false
-        end
-    end)
+track(UserInputService.InputEnded:Connect(function(input)
+	local list = releases[input]
+	if list then
+		releases[input] = nil
+		if alive then
+			for _, up in ipairs(list) do up() end
+		end
+	end
 end))
 
--- ============================================================
--- FASE 6: HOOKS
--- ============================================================
-local oldNamecall
-oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(...)
-    local Method = getnamecallmethod()
-    local Arguments = {...}
-    local self = Arguments[1]
-
-    if SilentAimSettings.Enabled and self == workspace and not checkcaller() then
-        if CalculateChance(SilentAimSettings.HitChance) then
-            if Method == "FindPartOnRayWithIgnoreList" and SilentAimSettings.SilentAimMethod == Method then
-                if ValidateArguments(Arguments, ExpectedArguments.FindPartOnRayWithIgnoreList) then
-                    local HitPart = getClosestPlayer()
-                    if HitPart then
-                        local A_Ray = Arguments[2]
-                        Arguments[2] = Ray.new(A_Ray.Origin, getDirection(A_Ray.Origin, HitPart.Position))
-                        return oldNamecall(unpack(Arguments))
-                    end
-                end
-
-            elseif Method == "FindPartOnRayWithWhitelist" and SilentAimSettings.SilentAimMethod == Method then
-                if ValidateArguments(Arguments, ExpectedArguments.FindPartOnRayWithWhitelist) then
-                    local HitPart = getClosestPlayer()
-                    if HitPart then
-                        local A_Ray = Arguments[2]
-                        Arguments[2] = Ray.new(A_Ray.Origin, getDirection(A_Ray.Origin, HitPart.Position))
-                        return oldNamecall(unpack(Arguments))
-                    end
-                end
-
-            elseif (Method == "FindPartOnRay" or Method == "findPartOnRay")
-                and SilentAimSettings.SilentAimMethod:lower() == Method:lower() then
-                if ValidateArguments(Arguments, ExpectedArguments.FindPartOnRay) then
-                    local HitPart = getClosestPlayer()
-                    if HitPart then
-                        local A_Ray = Arguments[2]
-                        Arguments[2] = Ray.new(A_Ray.Origin, getDirection(A_Ray.Origin, HitPart.Position))
-                        return oldNamecall(unpack(Arguments))
-                    end
-                end
-
-            elseif Method == "Raycast" and SilentAimSettings.SilentAimMethod == Method then
-                if ValidateArguments(Arguments, ExpectedArguments.Raycast) then
-                    local HitPart = getClosestPlayer()
-                    if HitPart then
-                        Arguments[3] = getDirection(Arguments[2], HitPart.Position)
-                        return oldNamecall(unpack(Arguments))
-                    end
-                end
-            end
-        end
-    end
-    return oldNamecall(...)
+track(UserInputService.InputChanged:Connect(function(input)
+	if not alive or not sliding then return end
+	if input == sliding.input
+		or (input.UserInputType == Enum.UserInputType.MouseMovement
+			and sliding.input.UserInputType == Enum.UserInputType.MouseButton1) then
+		sliding.move(input.Position.X)
+	end
 end))
 
-local oldIndex = nil
-oldIndex = hookmetamethod(game, "__index", newcclosure(function(self, Index)
-    if self == Mouse and not checkcaller() and SilentAimSettings.Enabled
-       and SilentAimSettings.SilentAimMethod == "Mouse.Hit/Target" then
-        local HitPart = getClosestPlayer()
-        if HitPart then
-            if Index == "Target" or Index == "target" then
-                return HitPart
-            elseif Index == "Hit" or Index == "hit" then
-                return SilentAimSettings.MouseHitPrediction
-                    and (HitPart.CFrame + (HitPart.Velocity * PredictionAmount))
-                    or HitPart.CFrame
-            elseif Index == "X" or Index == "x" then
-                return self.X
-            elseif Index == "Y" or Index == "y" then
-                return self.Y
-            elseif Index == "UnitRay" then
-                return Ray.new(self.Origin, (self.Hit - self.Origin).Unit)
-            end
-        end
-    end
-    return oldIndex(self, Index)
-end))
+local function pressColor(obj, normal, pressed)
+	onHold(obj, function()
+		tween(obj, 0.08, { BackgroundColor3 = pressed })
+	end, function()
+		tween(obj, 0.2, { BackgroundColor3 = normal })
+	end)
+end
 
--- Notificação final (Rayfield usa CoreGui, NÃO passa pelo LogService)
-Rayfield:Notify({
-    Title = "Carregado",
-    Content = "Silent Aim + FPS Boost prontos",
-    Duration = 5,
-    Image = 4483362458
+local function pressScale(obj)
+	local scale = make("UIScale", {}, obj)
+	onHold(obj, function()
+		tween(scale, 0.08, { Scale = 0.92 })
+	end, function()
+		tween(scale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
+	end)
+end
+
+-- =====================
+-- JANELA E ÍCONES (desenhados, sem assets)
+-- =====================
+local function makeWindow(name, width, height)
+	local root = frame(screenGui, {
+		Name = name,
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(width, height),
+	})
+	for i, alpha in ipairs({ 0.72, 0.86 }) do
+		local shadow = frame(root, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, 3),
+			Size = UDim2.new(1, i * 10, 1, i * 10),
+			BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = alpha,
+		})
+		addCorner(shadow, 14 + i * 5)
+	end
+	local body = frame(root, {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = WHITE,
+		Active = true,
+		ZIndex = 2,
+	})
+	addCorner(body, 14)
+	addGradient(body, THEME.window, THEME.sidebar, 90)
+	addStroke(body, THEME.stroke, 1, 0.2)
+	return root, body, make("UIScale", {}, root)
+end
+
+-- kind: "grid", "eye", "box" ou "gear"
+local function makeIcon(kind, parent, props)
+	local box = frame(parent, with({
+		Size = UDim2.fromOffset(22, 22),
+		BackgroundTransparency = 1,
+	}, props))
+	local fills, lines = {}, {}
+
+	local function shape(x, y, w, h, radius, outline)
+		local f = frame(box, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(x / 22, y / 22),
+			Size = UDim2.fromOffset(w, h),
+			BackgroundColor3 = THEME.muted,
+			BackgroundTransparency = outline and 1 or 0,
+		})
+		addCorner(f, radius)
+		if outline then
+			table.insert(lines, addStroke(f, THEME.muted, 1.6, 0))
+		else
+			table.insert(fills, f)
+		end
+	end
+
+	if kind == "grid" then
+		for _, x in ipairs({ 6, 16 }) do
+			for _, y in ipairs({ 6, 16 }) do
+				shape(x, y, 6, 6, 2, true)
+			end
+		end
+	elseif kind == "eye" then
+		shape(11, 11, 18, 12, 6, true)
+		shape(11, 11, 6, 6, 3, false)
+	elseif kind == "box" then
+		shape(11, 11, 14, 16, 3, true)
+		shape(11, 9, 14, 2, 0, false)
+		shape(11, 6, 2, 5, 0, false)
+	else
+		shape(11, 11, 10, 10, 5, true)
+		for i = 0, 7 do
+			local a = math.rad(i * 45)
+			shape(11 + math.cos(a) * 8, 11 + math.sin(a) * 8, 3, 3, 1, false)
+		end
+	end
+
+	local function paint(color)
+		for _, f in ipairs(fills) do f.BackgroundColor3 = color end
+		for _, s in ipairs(lines) do s.Color = color end
+	end
+	return box, paint
+end
+
+-- =====================
+-- COMPONENTES
+-- =====================
+local closeDropdown = nil
+
+local function addToggle(page, text, default, callback)
+	local state = default == true
+	local row = button(page, {
+		Size = UDim2.new(1, 0, 0, 44),
+		BackgroundTransparency = 1,
+		LayoutOrder = #page:GetChildren(),
+	})
+	addCorner(row, 6)
+
+	local switch = frame(row, {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 2, 0.5, 0),
+		Size = UDim2.fromOffset(46, 26),
+		BackgroundColor3 = THEME.card,
+	})
+	addCorner(switch, 13)
+	addStroke(switch, THEME.stroke, 1, 0.2)
+
+	local onFill = frame(switch, {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = WHITE,
+		BackgroundTransparency = state and 0 or 1,
+	})
+	addCorner(onFill, 13)
+	addGradient(onFill, THEME.purple, THEME.accent, 0)
+
+	local knob = frame(switch, {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, state and 23 or 3, 0.5, 0),
+		Size = UDim2.fromOffset(20, 20),
+		BackgroundColor3 = state and WHITE or THEME.muted,
+		ZIndex = 2,
+	})
+	addCorner(knob, 10)
+
+	label(row, text, {
+		Position = UDim2.fromOffset(60, 0),
+		Size = UDim2.new(1, -62, 1, 0),
+	})
+
+	onHold(row, function()
+		tween(row, 0.08, { BackgroundTransparency = 0.4 })
+	end, function()
+		tween(row, 0.25, { BackgroundTransparency = 1 })
+	end)
+
+	track(row.Activated:Connect(function()
+		state = not state
+		tween(knob, 0.22, {
+			Position = UDim2.new(0, state and 23 or 3, 0.5, 0),
+			BackgroundColor3 = state and WHITE or THEME.muted,
+		}, Enum.EasingStyle.Back)
+		tween(onFill, 0.16, { BackgroundTransparency = state and 0 or 1 })
+		if callback then callback(state) end
+	end))
+end
+
+local function addDropdown(page, text, options, default, callback)
+	local ITEM, CLOSED = 40, 64
+	local selected = default or options[1]
+	local open = false
+
+	local holder = frame(page, {
+		Size = UDim2.new(1, 0, 0, CLOSED),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		LayoutOrder = #page:GetChildren(),
+	})
+	label(holder, text, { Position = UDim2.fromOffset(2, 0), Size = UDim2.new(1, -2, 0, 16) })
+
+	local box = button(holder, { Position = UDim2.fromOffset(1, 19), Size = UDim2.new(1, -2, 0, 44) })
+	addCorner(box, 6)
+	addStroke(box, THEME.stroke, 1, 0.5)
+	pressColor(box, THEME.card, THEME.cardHover)
+
+	local current = label(box, selected, {
+		Position = UDim2.fromOffset(12, 0),
+		Size = UDim2.new(1, -44, 1, 0),
+	})
+
+	-- seta feita de pontos (sem Rotation, para respeitar o recorte da rolagem)
+	local function dotPos(i, up)
+		return UDim2.new(1, -20 + i, 0.5, (up and -1 or 1) * (2 - math.abs(i)))
+	end
+	local dots = {}
+	for i = -4, 4 do
+		dots[i] = frame(box, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = dotPos(i, false),
+			Size = UDim2.fromOffset(2, 2),
+			BackgroundColor3 = THEME.muted,
+		})
+	end
+
+	local list = frame(holder, {
+		Position = UDim2.fromOffset(1, CLOSED + 3),
+		Size = UDim2.new(1, -2, 0, #options * ITEM),
+		BackgroundColor3 = THEME.card,
+	})
+	addCorner(list, 6)
+
+	local setOpen
+	local function close() setOpen(false) end
+
+	function setOpen(value)
+		if open == value then return end
+		open = value
+		if value then
+			if closeDropdown then closeDropdown() end
+			closeDropdown = close
+		elseif closeDropdown == close then
+			closeDropdown = nil
+		end
+		local height = value and CLOSED + 4 + #options * ITEM or CLOSED
+		tween(holder, 0.22, { Size = UDim2.new(1, 0, 0, height) }, Enum.EasingStyle.Quint)
+		for i, dot in pairs(dots) do
+			tween(dot, 0.18, { Position = dotPos(i, value) })
+		end
+	end
+
+	local items = {}
+	for i, option in ipairs(options) do
+		local item = button(list, {
+			Position = UDim2.fromOffset(0, (i - 1) * ITEM),
+			Size = UDim2.new(1, 0, 0, ITEM),
+			BackgroundColor3 = THEME.cardHover,
+			BackgroundTransparency = 1,
+		})
+		addCorner(item, 6)
+		local itemText = label(item, option, {
+			Position = UDim2.fromOffset(12, 0),
+			Size = UDim2.new(1, -16, 1, 0),
+			TextColor3 = option == selected and THEME.accent or THEME.muted,
+		})
+		items[option] = itemText
+
+		onHold(item, function()
+			tween(item, 0.08, { BackgroundTransparency = 0 })
+		end, function()
+			tween(item, 0.2, { BackgroundTransparency = 1 })
+		end)
+
+		track(item.Activated:Connect(function()
+			if items[selected] then items[selected].TextColor3 = THEME.muted end
+			selected = option
+			itemText.TextColor3 = THEME.accent
+			current.Text = option
+			setOpen(false)
+			if callback then callback(option) end
+		end))
+	end
+
+	track(box.Activated:Connect(function()
+		setOpen(not open)
+	end))
+end
+
+local function addSlider(page, text, minVal, maxVal, default, step, suffix, callback)
+	local RADIUS = 9
+	local decimals = #(tostring(step):match("%.(%d+)") or "")
+	local value = math.clamp(default, minVal, maxVal)
+
+	local row = frame(page, {
+		Size = UDim2.new(1, 0, 0, 56),
+		BackgroundTransparency = 1,
+		LayoutOrder = #page:GetChildren(),
+	})
+	local title = label(row, "", {
+		Position = UDim2.fromOffset(2, 0),
+		Size = UDim2.new(1, -2, 0, 18),
+		RichText = true,
+	})
+	local bar = button(row, {
+		Position = UDim2.fromOffset(0, 20),
+		Size = UDim2.new(1, 0, 0, 36),
+		BackgroundTransparency = 1,
+	})
+	local rail = frame(bar, {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0, 0.5),
+		Size = UDim2.new(1, 0, 0, 4),
+		BackgroundColor3 = THEME.card,
+	})
+	addCorner(rail, 2)
+	local fill = frame(rail, { BackgroundColor3 = WHITE })
+	addCorner(fill, 2)
+	addGradient(fill, Color3.fromRGB(190, 32, 8), THEME.accent, 0)
+
+	-- knob em anel, como na referência
+	local knob = frame(bar, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(8, 8),
+		BackgroundColor3 = THEME.window,
+		ZIndex = 2,
+	})
+	addCorner(knob, 8)
+	addStroke(knob, THEME.accent, 5, 0)
+	local knobScale = make("UIScale", {}, knob)
+
+	local function render(instant)
+		local rel = (value - minVal) / (maxVal - minVal)
+		local offset = math.floor(RADIUS - 2 * RADIUS * rel + 0.5)
+		local fillSize = UDim2.new(rel, offset, 1, 0)
+		local knobPos = UDim2.new(rel, offset, 0.5, 0)
+		if instant then
+			fill.Size, knob.Position = fillSize, knobPos
+		else
+			tween(fill, 0.08, { Size = fillSize })
+			tween(knob, 0.08, { Position = knobPos })
+		end
+		title.Text = string.format(
+			'%s  <font color="#%s">%.' .. decimals .. 'f%s</font>',
+			text, THEME.accent:ToHex(), value, suffix
+		)
+	end
+
+	local function move(x)
+		local width = math.max(bar.AbsoluteSize.X - 2 * RADIUS, 1)
+		local rel = math.clamp((x - bar.AbsolutePosition.X - RADIUS) / width, 0, 1)
+		local steps = math.floor(rel * (maxVal - minVal) / step + 0.5)
+		local newValue = math.clamp(minVal + steps * step, minVal, maxVal)
+		if newValue ~= value then
+			value = newValue
+			render(false)
+			if callback then callback(value) end
+		end
+	end
+
+	onHold(bar, function(input)
+		page.ScrollingEnabled = false -- evita rolar a página enquanto arrasta
+		sliding = { input = input, move = move }
+		tween(knobScale, 0.1, { Scale = 1.3 })
+		move(input.Position.X)
+	end, function()
+		page.ScrollingEnabled = true
+		if sliding and sliding.move == move then sliding = nil end
+		tween(knobScale, 0.18, { Scale = 1 })
+	end)
+
+	render(true)
+end
+
+local function addButton(page, text, color, callback)
+	local b = button(page, {
+		Size = UDim2.new(1, 0, 0, 44),
+		Text = text,
+		TextColor3 = color,
+		TextSize = 16,
+		FontFace = FONT.bold,
+		LayoutOrder = #page:GetChildren(),
+	})
+	addCorner(b, 6)
+	addStroke(b, color, 1, 0.55)
+	pressColor(b, THEME.card, THEME.cardHover)
+	track(b.Activated:Connect(callback))
+end
+
+-- =====================
+-- 1. TELA DE KEY
+-- =====================
+local keyFrame, keyBody, keyScale = makeWindow("KeyFrame", 320, 216)
+keyFrame.ZIndex = 3
+
+local keyHeader = frame(keyBody, { Size = UDim2.new(1, 0, 0, 60), BackgroundTransparency = 1 })
+label(keyHeader, "SOUSA MODS", {
+	Position = UDim2.fromOffset(18, 12),
+	Size = UDim2.new(1, -70, 0, 22),
+	FontFace = FONT.bold,
+	TextSize = 20,
+	TextColor3 = THEME.accent,
 })
+label(keyHeader, "Insira sua key para continuar", {
+	Position = UDim2.fromOffset(18, 36),
+	Size = UDim2.new(1, -70, 0, 16),
+	TextSize = 14,
+	TextColor3 = THEME.muted,
+})
+
+local keyCloseBtn = button(keyHeader, {
+	Position = UDim2.new(1, -48, 0, 11),
+	Size = UDim2.fromOffset(38, 38),
+	Text = "×",
+	TextSize = 24,
+	TextColor3 = THEME.muted,
+})
+addCorner(keyCloseBtn, 8)
+pressColor(keyCloseBtn, THEME.card, THEME.cardHover)
+track(keyCloseBtn.Activated:Connect(unload))
+makeDraggable(keyHeader, keyFrame)
+
+local inputWrap = frame(keyBody, {
+	Position = UDim2.fromOffset(18, 66),
+	Size = UDim2.new(1, -36, 0, 46),
+	BackgroundColor3 = THEME.card,
+})
+addCorner(inputWrap, 8)
+local inputStroke = addStroke(inputWrap, THEME.stroke, 1, 0.2)
+
+local keyBox = make("TextBox", {
+	Position = UDim2.fromOffset(12, 0),
+	Size = UDim2.new(1, -24, 1, 0),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+	ClearTextOnFocus = false,
+	Text = "",
+	PlaceholderText = "Cole sua key aqui...",
+	PlaceholderColor3 = THEME.muted,
+	TextColor3 = THEME.text,
+	FontFace = FONT.regular,
+	TextSize = 15,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, inputWrap)
+
+track(keyBox.Focused:Connect(function()
+	tween(inputStroke, 0.15, { Color = THEME.accent, Transparency = 0 })
+end))
+track(keyBox.FocusLost:Connect(function()
+	tween(inputStroke, 0.15, { Color = THEME.stroke, Transparency = 0.2 })
+end))
+
+local statusLabel = label(keyBody, "Aguardando...", {
+	Position = UDim2.fromOffset(18, 118),
+	Size = UDim2.new(1, -36, 0, 18),
+	TextSize = 13,
+	TextColor3 = THEME.muted,
+})
+
+local validateBtn = button(keyBody, {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 1, -39),
+	Size = UDim2.new(1, -36, 0, 46),
+	BackgroundColor3 = WHITE,
+})
+addCorner(validateBtn, 8)
+addGradient(validateBtn, THEME.purple, THEME.accent, 0)
+label(validateBtn, "Validar", {
+	Size = UDim2.fromScale(1, 1),
+	FontFace = FONT.bold,
+	TextSize = 17,
+	TextColor3 = WHITE,
+	TextXAlignment = Enum.TextXAlignment.Center,
+})
+pressScale(validateBtn)
+
+-- =====================
+-- 2. BOLHA FLUTUANTE
+-- =====================
+local bubble = button(screenGui, {
+	Name = "Bubble",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0, 44, 0.5, 0),
+	Size = UDim2.fromOffset(56, 56),
+	BackgroundColor3 = THEME.window,
+	Text = "SM",
+	TextColor3 = THEME.text,
+	TextSize = 20,
+	FontFace = FONT.bold,
+	Visible = false,
+	ZIndex = 5,
+})
+addCorner(bubble, 100)
+addGradient(addStroke(bubble, WHITE, 2.5, 0), THEME.purple, THEME.accent, 45)
+
+local glow = frame(bubble, {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.new(1, 8, 1, 8),
+	BackgroundTransparency = 1,
+})
+addCorner(glow, 100)
+addStroke(glow, THEME.purple, 4, 0.72)
+pressScale(bubble)
+
+-- =====================
+-- 3. PAINEL PRINCIPAL
+-- =====================
+local mainFrame, mainBody, mainScale = makeWindow("MainFrame", LAYOUT.width, LAYOUT.height)
+mainFrame.ZIndex = 2
+mainFrame.Visible = false
+
+-- Barra lateral
+local SIDE = LAYOUT.sidebar
+local sidebar = frame(mainBody, { Size = UDim2.new(0, SIDE, 1, 0), BackgroundColor3 = THEME.sidebar })
+addCorner(sidebar, 14)
+frame(sidebar, { -- deixa o lado direito reto
+	Position = UDim2.new(1, -14, 0, 0),
+	Size = UDim2.new(0, 14, 1, 0),
+	BackgroundColor3 = THEME.sidebar,
+})
+frame(mainBody, { -- divisória
+	Position = UDim2.fromOffset(SIDE, 0),
+	Size = UDim2.new(0, 1, 1, 0),
+	BackgroundColor3 = THEME.stroke,
+	BackgroundTransparency = 0.55,
+})
+
+local tabList = make("ScrollingFrame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 0,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	CanvasSize = UDim2.fromOffset(0, 0),
+	ZIndex = 2,
+}, sidebar)
+
+local indicator = frame(tabList, {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, 0, 0, 17),
+	Size = UDim2.fromOffset(3, 46),
+	BackgroundColor3 = THEME.accent,
+	ZIndex = 3,
+})
+addCorner(indicator, 2)
+
+local brand = label(sidebar, "SOUSA\nMODS", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -10),
+	Size = UDim2.new(1, 0, 0, 28),
+	FontFace = FONT.bold,
+	TextSize = 12,
+	TextColor3 = THEME.muted,
+	TextXAlignment = Enum.TextXAlignment.Center,
+	ZIndex = 2,
+})
+
+-- Cabeçalho (também é a área de arrasto)
+local header = frame(mainBody, {
+	Position = UDim2.fromOffset(SIDE + 11, 10),
+	Size = UDim2.new(1, -(SIDE + 21), 0, 46),
+	BackgroundTransparency = 1,
+})
+local headerCard = frame(header, { Size = UDim2.new(1, -84, 1, 0), BackgroundColor3 = THEME.bg })
+addCorner(headerCard, 8)
+addStroke(headerCard, THEME.stroke, 1, 0.45)
+local headerTitle = label(headerCard, "", {
+	Position = UDim2.fromOffset(40, 0),
+	Size = UDim2.new(0, 78, 1, 0),
+	FontFace = FONT.bold,
+	TextSize = 16,
+	TextColor3 = THEME.accent,
+})
+local headerDivider = frame(headerCard, {
+	Position = UDim2.fromOffset(121, 13),
+	Size = UDim2.fromOffset(1, 20),
+	BackgroundColor3 = THEME.stroke,
+})
+local headerDesc = label(headerCard, "", {
+	Position = UDim2.fromOffset(130, 0),
+	Size = UDim2.new(1, -136, 1, 0),
+	TextSize = 13,
+	TextWrapped = true,
+})
+makeDraggable(headerCard, mainFrame)
+
+local function windowButton(text, x, color)
+	local b = button(header, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, x, 0.5, 0),
+		Size = UDim2.fromOffset(38, 38),
+		Text = text,
+		TextSize = 24,
+		TextColor3 = color,
+	})
+	addCorner(b, 8)
+	pressColor(b, THEME.card, THEME.cardHover)
+	pressScale(b)
+	return b
+end
+local minBtn = windowButton("−", -61, THEME.muted)
+local unloadBtn = windowButton("×", -19, THEME.accent)
+
+local pages = frame(mainBody, {
+	Position = UDim2.fromOffset(SIDE + 1, 64),
+	Size = UDim2.new(1, -(SIDE + 1), 1, -70),
+	BackgroundTransparency = 1,
+	ClipsDescendants = true,
+})
+
+-- =====================
+-- ABAS
+-- =====================
+local tabs = {}
+local tabCount = 0
+local currentTab = nil
+
+local function selectTab(name)
+	local tab = tabs[name]
+	if not alive or not tab or tab == currentTab then return end
+	currentTab = tab
+	if closeDropdown then closeDropdown() end
+
+	for _, t in pairs(tabs) do
+		local on = t == tab
+		t.page.Visible = on
+		t.headerIcon.Visible = on
+		t.title.TextColor3 = on and THEME.text or THEME.muted
+		t.paint(on and THEME.text or THEME.muted)
+		tween(t.button, 0.15, { BackgroundTransparency = on and 0 or 1 })
+	end
+
+	tween(indicator, 0.25, { Position = UDim2.new(1, 0, 0, tab.y + 9) }, Enum.EasingStyle.Quint)
+	headerTitle.Text = string.upper(name)
+	headerDesc.Text = tab.desc
+	tab.page.Position = UDim2.fromOffset(0, 14)
+	tween(tab.page, 0.22, { Position = UDim2.fromOffset(0, 0) })
+end
+
+local function createTab(name, icon, desc)
+	local y = 8 + tabCount * LAYOUT.tabHeight
+	tabCount = tabCount + 1
+
+	local tabBtn = button(tabList, {
+		Position = UDim2.fromOffset(0, y),
+		Size = UDim2.new(1, 0, 0, LAYOUT.tabHeight),
+		BackgroundColor3 = THEME.bg,
+		BackgroundTransparency = 1,
+		ZIndex = 2,
+	})
+	local _, paint = makeIcon(icon, tabBtn, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 10),
+	})
+	local title = label(tabBtn, name, {
+		Position = UDim2.fromOffset(0, 38),
+		Size = UDim2.new(1, 0, 0, 16),
+		TextSize = 14,
+		TextColor3 = THEME.muted,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	local headerIcon, paintHeader = makeIcon(icon, headerCard, {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 11, 0.5, 0),
+		Visible = false,
+	})
+	paintHeader(THEME.accent)
+
+	local page = make("ScrollingFrame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = THEME.muted,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		CanvasSize = UDim2.fromOffset(0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		Visible = false,
+	}, pages)
+	make("UIListLayout", {
+		Padding = UDim.new(0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, page)
+	make("UIPadding", {
+		PaddingLeft = UDim.new(0, 10),
+		PaddingRight = UDim.new(0, 10),
+		PaddingTop = UDim.new(0, 2),
+		PaddingBottom = UDim.new(0, 8),
+	}, page)
+
+	tabs[name] = {
+		y = y, desc = desc, page = page, button = tabBtn,
+		title = title, paint = paint, headerIcon = headerIcon,
+	}
+	tabList.CanvasSize = UDim2.fromOffset(0, y + LAYOUT.tabHeight + 4)
+	track(tabBtn.Activated:Connect(function()
+		selectTab(name)
+	end))
+	return page
+end
+
+-- =====================
+-- RESPONSIVO, ABRIR E FECHAR
+-- =====================
+local compact = false
+
+local function fitWindow(recenter)
+	local screen = screenGui.AbsoluteSize
+	if screen.X < 1 then return end
+	local w = math.min(compact and LAYOUT.compactWidth or LAYOUT.width, screen.X - 16)
+	local h = math.min(compact and LAYOUT.compactHeight or LAYOUT.height, screen.Y - 24)
+
+	tween(mainFrame, 0.2, { Size = UDim2.fromOffset(w, h) })
+	headerDesc.Visible = w >= 400
+	headerDivider.Visible = w >= 400
+	brand.Visible = h >= 310
+
+	if recenter then
+		mainFrame.Position = UDim2.fromScale(0.5, 0.5)
+		bubble.Position = UDim2.new(0, 44, 0.5, 0)
+	end
+end
+
+track(screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	fitWindow(true) -- girar o celular reajusta e recentraliza
+end))
+
+local panelOpen = false
+local panelToken = 0
+
+track(mainFrame:GetPropertyChangedSignal("Visible"):Connect(function()
+	if alive and mainFrame.Visible then
+		panelOpen = true
+		mainScale.Scale = 0.9
+		tween(mainScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+	end
+end))
+
+local function setPanel(open)
+	if not alive or open == panelOpen then return end
+	panelOpen = open
+	panelToken = panelToken + 1
+	local token = panelToken
+
+	if open then
+		mainFrame.Visible = true
+		tween(mainScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+	else
+		tween(mainScale, 0.14, { Scale = 0.85 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.delay(0.14, function()
+			if alive and token == panelToken then
+				mainFrame.Visible = false
+			end
+		end)
+	end
+end
+
+track(minBtn.Activated:Connect(function()
+	setPanel(false)
+end))
+track(unloadBtn.Activated:Connect(unload))
+makeDraggable(bubble, bubble, function()
+	setPanel(not panelOpen)
+end)
+
+-- =====================
+-- CONTEÚDO DAS ABAS (edite aqui)
+-- Ícones: "grid", "eye", "box", "gear"
+-- =====================
+local principal = createTab("Principal", "grid", "Controles gerais.")
+addToggle(principal, "Opção Principal A", false, function(on) end)
+addToggle(principal, "Opção Principal B", false, function(on) end)
+addDropdown(principal, "Perfil", { "Padrão", "Leve", "Completo" }, "Padrão", function(option) end)
+addDropdown(principal, "Estilo", { "Clássico", "Suave", "Vivo" }, "Clássico", function(option) end)
+addSlider(principal, "Intensidade", 0, 100, 50, 1, "%", function(v) end)
+addSlider(principal, "Duração", 0, 10, 2.5, 0.5, "s", function(v) end)
+addSlider(principal, "Volume", 0, 1, 0, 0.05, "", function(v) end)
+
+local visual = createTab("Visual", "eye", "Aparência da interface.")
+addToggle(visual, "Modo Compacto", false, function(on)
+	compact = on
+	fitWindow(false)
+end)
+addSlider(visual, "Tamanho da bolha", 48, 72, 56, 1, "px", function(v)
+	bubble.Size = UDim2.fromOffset(v, v)
+end)
+
+local extras = createTab("Extras", "box", "Opções adicionais.")
+addToggle(extras, "Opção Extra", false, function(on) end)
+addDropdown(extras, "Notificações", { "Todas", "Importantes", "Nenhuma" }, "Todas", function(option) end)
+
+local ajustes = createTab("Ajustes", "gear", "Janela e sistema.")
+addButton(ajustes, "Centralizar janela", THEME.text, function()
+	fitWindow(true)
+end)
+addButton(ajustes, "Descarregar UI", THEME.danger, unload)
+
+selectTab("Principal")
+fitWindow(true)
+
+-- =====================
+-- 4. TRANSIÇÃO KEY -> UI (lógica intacta)
+-- =====================
+local function abrirPainel()
+	if not alive then return end
+	keyFrame.Visible = false
+	bubble.Visible = true
+	mainFrame.Visible = true
+end
+
+local validating = false
+track(validateBtn.Activated:Connect(function()
+	if not alive or validating then return end
+	validating = true
+	local ok, msg = validarKey(keyBox.Text)
+	if ok then
+		statusLabel.Text = msg or "OK"
+		statusLabel.TextColor3 = THEME.success
+		tween(keyScale, 0.15, { Scale = 0.9 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.delay(0.15, function()
+			if alive then
+				abrirPainel()
+			end
+		end)
+	else
+		statusLabel.Text = msg or "Key inválida."
+		statusLabel.TextColor3 = THEME.danger
+		validating = false
+	end
+end))
+
+-- animação de entrada
+keyScale.Scale = 0.9
+tween(keyScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
